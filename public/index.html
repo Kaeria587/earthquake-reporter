@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚨 地震緊急リポーター 🚨</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Orbitron', 'Hiragino Sans', monospace;
+            background: linear-gradient(135deg, #1a0000 0%, #4a0000 25%, #8b0000 50%, #ff4500 75%, #ff6b35 100%);
+            background-size: 400% 400%;
+            animation: hazardBackground 8s ease-in-out infinite;
+            min-height: 100vh;
+            color: #fff;
+            overflow-x: hidden;
+        }
+        
+        @keyframes hazardBackground {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        .emergency-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, transparent 30%, rgba(255,0,0,0.1) 70%);
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            position: relative;
+            z-index: 2;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            position: relative;
+        }
+        
+        .alert-strip {
+            background: linear-gradient(90deg, #ff0000, #ff4500, #ff0000);
+            background-size: 200% 100%;
+            animation: alertStrip 2s linear infinite;
+            padding: 8px;
+            margin-bottom: 15px;
+            border-radius: 5px;
+            box-shadow: 0 0 20px rgba(255,0,0,0.5);
+        }
+        
+        @keyframes alertStrip {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 200% 0%; }
+        }
+        
+        .title {
+            color: #fff;
+            font-size: 3.2em;
+            font-weight: 900;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(255,0,0,0.8), 0 0 40px rgba(255,69,0,0.6);
+            animation: titlePulse 3s ease-in-out infinite;
+            letter-spacing: 2px;
+        }
+        
+        @keyframes titlePulse {
+            0%, 100% { 
+                transform: scale(1);
+                text-shadow: 0 0 20px rgba(255,0,0,0.8), 0 0 40px rgba(255,69,0,0.6);
+            }
+            50% { 
+                transform: scale(1.02);
+                text-shadow: 0 0 30px rgba(255,0,0,1), 0 0 60px rgba(255,69,0,0.8);
+            }
+        }
+        
+        .subtitle {
+            color: #ffcccc;
+            font-size: 1.3em;
+            margin-bottom: 20px;
+            font-weight: 400;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 25px;
+            margin-bottom: 25px;
+        }
+        
+        .control-panel {
+            background: linear-gradient(145deg, rgba(20,0,0,0.9), rgba(60,0,0,0.8));
+            border: 2px solid rgba(255,69,0,0.5);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 
+                0 10px 40px rgba(255,0,0,0.3),
+                inset 0 1px 0 rgba(255,255,255,0.1),
+                0 0 20px rgba(255,69,0,0.2);
+            backdrop-filter: blur(15px);
+            height: fit-content;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .control-panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,69,0,0.1), transparent);
+            animation: scanLine 4s linear infinite;
+        }
+        
+        @keyframes scanLine {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+        
+        .intensity-section {
+            margin-bottom: 25px;
+            position: relative;
+            z-index: 3;
+        }
+        
+        .intensity-title {
+            font-size: 1.5em;
+            margin-bottom: 15px;
+            text-align: center;
+            color: #fff;
+            font-weight: 700;
+            text-shadow: 0 0 10px rgba(255,69,0,0.8);
+            animation: titleGlow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes titleGlow {
+            from { text-shadow: 0 0 10px rgba(255,69,0,0.8); }
+            to { text-shadow: 0 0 20px rgba(255,69,0,1), 0 0 30px rgba(255,0,0,0.5); }
+        }
+        
+        .intensity-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        
+        .intensity-button {
+            padding: 18px 12px;
+            border: 2px solid transparent;
+            border-radius: 15px;
+            font-size: 0.95em;
+            font-weight: 700;
+            color: white;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 
+                0 6px 20px rgba(0,0,0,0.4),
+                inset 0 1px 0 rgba(255,255,255,0.1);
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            position: relative;
+            overflow: hidden;
+            font-family: 'Orbitron', monospace;
+        }
+        
+        .intensity-button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.5s;
+        }
+        
+        .intensity-button:hover::before {
+            left: 100%;
+        }
+        
+        .intensity-button:hover {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 
+                0 10px 30px rgba(0,0,0,0.6),
+                0 0 20px currentColor;
+            border-color: rgba(255,255,255,0.3);
+        }
+        
+        .intensity-button:active {
+            transform: translateY(-1px) scale(0.98);
+            animation: shockwave 0.6s ease-out;
+        }
+        
+        @keyframes shockwave {
+            0% { box-shadow: 0 0 0 0 currentColor; }
+            100% { box-shadow: 0 0 0 20px transparent; }
+        }
+        
+        .intensity-button.selected {
+            transform: scale(1.05);
+            border: 3px solid #fff;
+            box-shadow: 
+                0 0 30px currentColor,
+                0 10px 30px rgba(0,0,0,0.6),
+                inset 0 0 20px rgba(255,255,255,0.1);
+            animation: selectedPulse 1.5s ease-in-out infinite;
+        }
+        
+        @keyframes selectedPulse {
+            0%, 100% { box-shadow: 0 0 30px currentColor, 0 10px 30px rgba(0,0,0,0.6); }
+            50% { box-shadow: 0 0 50px currentColor, 0 15px 40px rgba(0,0,0,0.8); }
+        }
+        
+        /* 震度別カラーパレット（より危険度が伝わる色） */
+        .intensity-button[data-level="1"] { background: linear-gradient(135deg, #4CAF50, #2E7D32); }
+        .intensity-button[data-level="2"] { background: linear-gradient(135deg, #FFEB3B, #F57F17); }
+        .intensity-button[data-level="3"] { background: linear-gradient(135deg, #FF9800, #E65100); }
+        .intensity-button[data-level="4"] { background: linear-gradient(135deg, #FF5722, #D84315); }
+        .intensity-button[data-level="5"] { background: linear-gradient(135deg, #F44336, #B71C1C); }
+        .intensity-button[data-level="6"] { background: linear-gradient(135deg, #800000, #400000); }
+        
+        .report-button {
+            width: 100%;
+            height: 70px;
+            background: linear-gradient(45deg, #ff1744, #d50000);
+            color: white;
+            border: 3px solid rgba(255,255,255,0.2);
+            border-radius: 20px;
+            font-size: 1.4em;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 
+                0 8px 25px rgba(255,23,68,0.4),
+                inset 0 1px 0 rgba(255,255,255,0.1);
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+            font-family: 'Orbitron', monospace;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+        
+        .report-button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transition: left 0.5s;
+        }
+        
+        .report-button:hover {
+            transform: translateY(-4px);
+            box-shadow: 
+                0 15px 35px rgba(255,23,68,0.6),
+                0 0 30px rgba(255,23,68,0.8);
+            border-color: rgba(255,255,255,0.5);
+        }
+        
+        .report-button:hover::before {
+            left: 100%;
+        }
+        
+        .report-button:disabled {
+            background: linear-gradient(45deg, #666, #333);
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        
+        .emergency-button {
+            animation: emergencyPulse 1s ease-in-out infinite;
+        }
+        
+        @keyframes emergencyPulse {
+            0%, 100% { 
+                background: linear-gradient(45deg, #ff1744, #d50000);
+                box-shadow: 0 8px 25px rgba(255,23,68,0.4);
+            }
+            50% { 
+                background: linear-gradient(45deg, #ff5252, #ff1744);
+                box-shadow: 0 12px 35px rgba(255,23,68,0.8);
+            }
+        }
+        
+        .status {
+            background: linear-gradient(135deg, rgba(76,175,80,0.2), rgba(76,175,80,0.1));
+            border: 2px solid rgba(76,175,80,0.5);
+            border-radius: 15px;
+            padding: 18px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 1.1em;
+            box-shadow: 0 0 20px rgba(76,175,80,0.3);
+            animation: statusGlow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes statusGlow {
+            from { box-shadow: 0 0 20px rgba(76,175,80,0.3); }
+            to { box-shadow: 0 0 30px rgba(76,175,80,0.5); }
+        }
+        
+        .status.error {
+            background: linear-gradient(135deg, rgba(255,23,68,0.2), rgba(255,23,68,0.1));
+            border-color: rgba(255,23,68,0.5);
+            box-shadow: 0 0 20px rgba(255,23,68,0.5);
+            animation: errorBlink 1s ease-in-out infinite;
+        }
+        
+        @keyframes errorBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, rgba(255,69,0,0.15), rgba(255,69,0,0.05));
+            border: 2px solid rgba(255,69,0,0.3);
+            border-radius: 15px;
+            padding: 18px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(255,69,0,0.2);
+            transition: all 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(255,69,0,0.4);
+        }
+        
+        .stat-number {
+            font-size: 2.2em;
+            font-weight: 900;
+            color: #ff4500;
+            margin-bottom: 5px;
+            text-shadow: 0 0 10px rgba(255,69,0,0.8);
+            animation: numberGlow 3s ease-in-out infinite alternate;
+        }
+        
+        @keyframes numberGlow {
+            from { text-shadow: 0 0 10px rgba(255,69,0,0.8); }
+            to { text-shadow: 0 0 20px rgba(255,69,0,1), 0 0 30px rgba(255,0,0,0.5); }
+        }
+        
+        .stat-label {
+            font-size: 0.9em;
+            color: #ffcccc;
+            font-weight: 700;
+        }
+        
+        .intensity-stats {
+            background: linear-gradient(135deg, rgba(255,69,0,0.15), rgba(255,69,0,0.05));
+            border: 2px solid rgba(255,69,0,0.3);
+            border-radius: 15px;
+            padding: 18px;
+            box-shadow: 0 5px 15px rgba(255,69,0,0.2);
+        }
+        
+        .intensity-stats-title {
+            font-size: 1.2em;
+            font-weight: 700;
+            margin-bottom: 12px;
+            text-align: center;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255,69,0,0.8);
+        }
+        
+        .intensity-stat-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            transition: transform 0.3s ease;
+        }
+        
+        .intensity-stat-item:hover {
+            transform: scale(1.02);
+        }
+        
+        .intensity-stat-label {
+            font-size: 0.9em;
+            font-weight: 700;
+            color: white;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+        }
+        
+        .intensity-stat-count {
+            background: rgba(255,255,255,0.2);
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 700;
+            color: white;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .map-container {
+            background: linear-gradient(135deg, rgba(20,0,0,0.9), rgba(60,0,0,0.8));
+            border: 2px solid rgba(255,69,0,0.5);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 
+                0 10px 40px rgba(255,0,0,0.3),
+                inset 0 1px 0 rgba(255,255,255,0.1);
+            backdrop-filter: blur(15px);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .map-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at 50% 50%, transparent 0%, rgba(255,69,0,0.1) 100%);
+            pointer-events: none;
+        }
+        
+        .map {
+            height: 480px;
+            border-radius: 15px;
+            box-shadow: 
+                0 8px 25px rgba(0,0,0,0.6),
+                inset 0 0 20px rgba(255,69,0,0.1);
+            border: 2px solid rgba(255,69,0,0.3);
+            position: relative;
+            z-index: 2;
+        }
+        
+        .reports-section {
+            background: linear-gradient(135deg, rgba(20,0,0,0.9), rgba(60,0,0,0.8));
+            border: 2px solid rgba(255,69,0,0.5);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 
+                0 10px 40px rgba(255,0,0,0.3),
+                inset 0 1px 0 rgba(255,255,255,0.1);
+            backdrop-filter: blur(15px);
+        }
+        
+        .reports-title {
+            font-size: 1.8em;
+            margin-bottom: 20px;
+            color: #fff;
+            text-align: center;
+            font-weight: 700;
+            text-shadow: 0 0 15px rgba(255,69,0,0.8);
+        }
+        
+        .report-item {
+            background: linear-gradient(135deg, rgba(255,69,0,0.1), rgba(255,69,0,0.05));
+            border: 1px solid rgba(255,69,0,0.3);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-left: 6px solid #ff4500;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 4px 15px rgba(255,69,0,0.2);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .report-item::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,69,0,0.1), transparent);
+            transition: left 0.5s;
+        }
+        
+        .report-item:hover {
+            transform: translateX(10px) scale(1.02);
+            box-shadow: 0 8px 25px rgba(255,69,0,0.4);
+            border-color: rgba(255,69,0,0.6);
+        }
+        
+        .report-item:hover::before {
+            left: 100%;
+        }
+        
+        .report-info {
+            flex: 1;
+        }
+        
+        .report-location {
+            font-weight: 700;
+            margin-bottom: 5px;
+            color: #fff;
+            font-size: 1.05em;
+        }
+        
+        .report-time {
+            font-size: 0.9em;
+            color: #ffcccc;
+            margin-bottom: 5px;
+            font-weight: 400;
+        }
+        
+        .report-intensity {
+            font-size: 0.95em;
+            font-weight: 700;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 8px;
+            display: inline-block;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+            .title {
+                font-size: 2.5em;
+            }
+            .intensity-buttons {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .pulse {
+            animation: megaPulse 0.8s ease-in-out;
+        }
+        
+        @keyframes megaPulse {
+            0% { transform: scale(1); }
+            25% { transform: scale(1.05); box-shadow: 0 0 50px currentColor; }
+            50% { transform: scale(1.1); box-shadow: 0 0 80px currentColor; }
+            75% { transform: scale(1.05); box-shadow: 0 0 50px currentColor; }
+            100% { transform: scale(1); }
+        }
+        
+        .loading {
+            text-align: center;
+            color: #ffcccc;
+            font-style: italic;
+            font-weight: 400;
+            animation: loadingPulse 1.5s ease-in-out infinite;
+        }
+        
+        @keyframes loadingPulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+        
+        /* 地震波アニメーション */
+        .seismic-wave {
+            animation: seismicWave 2s ease-out;
+        }
+        
+        @keyframes seismicWave {
+            0% {
+                box-shadow: 0 0 0 0 currentColor;
+                opacity: 1;
+            }
+            100% {
+                box-shadow: 0 0 0 40px transparent;
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="emergency-overlay"></div>
+    
+    <div class="container">
+        <div class="header">
+            <div class="alert-strip">
+                ⚠️ 緊急地震速報システム - リアルタイム監視中 ⚠️
+            </div>
+            <h1 class="title">🚨 地震緊急リポーター 🚨</h1>
+            <p class="subtitle">危機管理型リアルタイム地震監視システム</p>
+        </div>
+        
+        <div class="main-content">
+            <div class="control-panel">
+                <div class="intensity-section">
+                    <h3 class="intensity-title">⚡ 緊急度レベル選択 ⚡</h3>
+                    <div class="intensity-buttons" id="intensityButtons">
+                        <!-- 震度ボタンはJavaScriptで動的生成 -->
+                    </div>
+                    
+                    <button class="report-button" id="reportButton" onclick="reportShake()" disabled>
+                        🚨 緊急報告を送信
+                    </button>
+                </div>
+                
+                <div class="status" id="status">
+                    🛰️ GPS位置取得中...
+                </div>
+                
+                <div class="stats">
+                    <div class="stat-card">
+                        <div class="stat-number" id="totalReports">0</div>
+                        <div class="stat-label">総緊急報告</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="todayReports">0</div>
+                        <div class="stat-label">本日の報告</div>
+                    </div>
+                </div>
+                
+                <div class="intensity-stats">
+                    <h4 class="intensity-stats-title">📊 危険度別統計</h4>
+                    <div id="intensityStatsContainer">
+                        <div class="loading">システム解析中...</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="map-container">
+                <div id="map" class="map"></div>
+            </div>
+        </div>
+        
+        <div class="reports-section">
+            <h2 class="reports-title">📡 緊急報告ログ</h2>
+            <div id="reportsList">
+                <div class="loading">データ読み込み中...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let map;
+        let userLocation = null;
+        let reportMarkers = [];
+        let regionalMarkers = [];
+        let selectedIntensity = null;
+        let intensityLevels = {};
+        
+        // 地図を初期化
+        function initMap() {
+            map = L.map('map').setView([35.6762, 139.6503], 6);
+            
+            // ダークな地図スタイル
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+            
+            loadIntensityLevels();
+            loadReports();
+        }
+        
+        // 震度レベル情報を読み込み
+        async function loadIntensityLevels() {
+            try {
+                const response = await fetch('/api/intensity-levels');
+                intensityLevels = await response.json();
+                createIntensityButtons();
+            } catch (error) {
+                console.error('震度レベル読み込みエラー:', error);
+            }
+        }
+        
+        // 震度選択ボタンを作成
+        function createIntensityButtons() {
+            const container = document.getElementById('intensityButtons');
+            container.innerHTML = '';
+            
+            Object.entries(intensityLevels).forEach(([level, data]) => {
+                const button = document.createElement('button');
+                button.className = 'intensity-button';
+                button.setAttribute('data-level', level);
+                button.textContent = data.label;
+                button.onclick = () => selectIntensity(level);
+                button.id = `intensity-${level}`;
+                container.appendChild(button);
+            });
+        }
+        
+        // 震度を選択（マイクロインタラクション強化）
+        function selectIntensity(level) {
+            selectedIntensity = level;
+            
+            // すべてのボタンの選択状態をリセット
+            document.querySelectorAll('.intensity-button').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            
+            // 選択されたボタンをハイライト
+            const selectedButton = document.getElementById(`intensity-${level}`);
+            selectedButton.classList.add('selected');
+            
+            // 地震波エフェクト
+            selectedButton.classList.add('seismic-wave');
+            setTimeout(() => {
+                selectedButton.classList.remove('seismic-wave');
+            }, 2000);
+            
+            // 報告ボタンを緊急モードに
+            const reportButton = document.getElementById('reportButton');
+            if (userLocation && selectedIntensity) {
+                reportButton.disabled = false;
+                reportButton.textContent = `🚨 緊急度「${intensityLevels[level].label}」を報告`;
+                reportButton.classList.add('emergency-button');
+            }
+        }
+        
+        // 位置情報を取得（エフェクト強化）
+        function getUserLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        userLocation = {
+                            lat: position.coords.latitude,
+                            lng: position.coords.longitude
+                        };
+                        updateStatus('🟢 システム準備完了！緊急度を選択して報告してください。');
+                        
+                        // ユーザー位置マーカー（緊急感のあるスタイル）
+                        const userMarker = L.marker([userLocation.lat, userLocation.lng], {
+                            icon: L.divIcon({
+                                className: 'user-location-marker',
+                                html: '📍',
+                                iconSize: [30, 30]
+                            })
+                        }).addTo(map);
+                        
+                        userMarker.bindPopup('🚨 あなたの現在地 - 監視中');
+                        map.setView([userLocation.lat, userLocation.lng], 10);
+                        
+                        // 報告ボタンの状態を更新
+                        if (selectedIntensity) {
+                            document.getElementById('reportButton').disabled = false;
+                        }
+                    },
+                    (error) => {
+                        updateStatus('🔴 GPS取得エラー：位置情報サービスを有効にしてください', true);
+                        console.error('位置情報エラー:', error);
+                    }
+                );
+            } else {
+                updateStatus('🔴 このデバイスは位置情報に対応していません', true);
+            }
+        }
+        
+        // ステータスを更新（警告エフェクト付き）
+        function updateStatus(message, isError = false) {
+            const statusEl = document.getElementById('status');
+            statusEl.innerHTML = `<strong>${message}</strong>`;
+            statusEl.className = isError ? 'status error' : 'status';
+            
+            // エラー時は画面を点滅
+            if (isError) {
+                document.body.style.animation = 'errorFlash 0.5s ease-in-out 3';
+            }
+        }
+        
+        // サーバーから報告を読み込み
+        async function loadReports() {
+            try {
+                const response = await fetch('/api/reports');
+                const reports = await response.json();
+                
+                // 既存のマーカーを削除
+                reportMarkers.forEach(marker => map.removeLayer(marker));
+                reportMarkers = [];
+                
+                // 報告を地図に表示
+                reports.forEach(report => {
+                    addReportToMap(report);
+                });
+                
+                updateReportsList(reports);
+                await loadStats();
+                await loadRegionalAverages();
+                
+            } catch (error) {
+                console.error('報告の読み込みエラー:', error);
+                updateStatus('🔴 サーバー通信エラー：システム管理者に連絡してください', true);
+            }
+        }
+        
+        // 地域別平均を読み込み
+        async function loadRegionalAverages() {
+            try {
+                const response = await fetch('/api/regional-averages');
+                const regions = await response.json();
+                
+                // 既存の地域マーカーを削除
+                regionalMarkers.forEach(marker => map.removeLayer(marker));
+                regionalMarkers = [];
+                
+                // 地域平均を表示
+                regions.forEach(region => {
+                    if (region.reportCount >= 3) {
+                        addRegionalMarker(region);
+                    }
+                });
+                
+            } catch (error) {
+                console.error('地域平均読み込みエラー:', error);
+            }
+        }
+        
+        // 地域平均マーカーを追加（危険度可視化）
+        function addRegionalMarker(region) {
+            const intensity = region.averageIntensity;
+            const pulseSpeed = Math.max(0.5, 2 - (intensity * 0.3)); // 強いほど早く点滅
+            
+            const marker = L.circle([region.latitude, region.longitude], {
+                color: region.color,
+                fillColor: region.color,
+                fillOpacity: 0.4,
+                radius: 1000 + (region.reportCount * 200),
+                className: 'regional-danger-zone'
+            }).addTo(map);
+            
+            marker.bindPopup(`
+                <strong>⚠️ 危険地域警報</strong><br>
+                平均危険度: ${region.averageIntensity.toFixed(1)}<br>
+                報告件数: ${region.reportCount}件<br>
+                座標: ${region.latitude.toFixed(4)}, ${region.longitude.toFixed(4)}
+            `);
+            
+            regionalMarkers.push(marker);
+            
+            // 危険度が高い地域は警告アニメーション
+            if (intensity >= 4) {
+                marker.setStyle({
+                    className: 'high-danger-zone'
+                });
+            }
+        }
+        
+        // 地震を報告（緊急送信エフェクト）
+        async function reportShake() {
+            if (!selectedIntensity) {
+                showEmergencyAlert('⚠️ 緊急度レベルを選択してください！');
+                return;
+            }
+            
+            if (!userLocation) {
+                showEmergencyAlert('⚠️ GPS位置が取得できていません！');
+                return;
+            }
+            
+            const reportButton = document.getElementById('reportButton');
+            reportButton.classList.add('pulse');
+            reportButton.disabled = true;
+            reportButton.textContent = '📡 緊急送信中...';
+            
+            // 画面全体に緊急送信エフェクト
+            document.body.style.animation = 'emergencyTransmit 2s ease-in-out';
+            
+            try {
+                const response = await fetch('/api/reports', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        latitude: userLocation.lat,
+                        longitude: userLocation.lng,
+                        intensity: selectedIntensity
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    updateStatus('✅ 緊急報告送信完了！災害対策本部に伝達されました。');
+                    loadReports();
+                    
+                    // 成功時のお祝いエフェクト
+                    showSuccessEffect();
+                    
+                    // 選択をリセット
+                    resetSelection();
+                } else {
+                    updateStatus('🔴 送信失敗：ネットワーク障害の可能性があります', true);
+                }
+                
+            } catch (error) {
+                console.error('報告送信エラー:', error);
+                updateStatus('🔴 システムエラー：緊急連絡先に連絡してください', true);
+            } finally {
+                reportButton.disabled = false;
+                setTimeout(() => {
+                    reportButton.classList.remove('pulse');
+                    document.body.style.animation = '';
+                }, 2000);
+            }
+        }
+        
+        // 成功エフェクト
+        function showSuccessEffect() {
+            const successDiv = document.createElement('div');
+            successDiv.style.cssText = `
+                position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+                background: linear-gradient(45deg, #00ff00, #008000);
+                color: white; padding: 20px 40px; border-radius: 15px;
+                font-size: 1.5em; font-weight: bold; z-index: 10000;
+                box-shadow: 0 0 50px rgba(0,255,0,0.8);
+                animation: successPop 2s ease-out forwards;
+            `;
+            successDiv.textContent = '✅ 緊急報告完了！';
+            document.body.appendChild(successDiv);
+            
+            setTimeout(() => {
+                document.body.removeChild(successDiv);
+            }, 2000);
+        }
+        
+        // 緊急アラート表示
+        function showEmergencyAlert(message) {
+            const alertDiv = document.createElement('div');
+            alertDiv.style.cssText = `
+                position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+                background: linear-gradient(45deg, #ff0000, #cc0000);
+                color: white; padding: 15px 30px; border-radius: 10px;
+                font-weight: bold; z-index: 10000;
+                box-shadow: 0 0 30px rgba(255,0,0,0.8);
+                animation: alertSlide 3s ease-out forwards;
+            `;
+            alertDiv.textContent = message;
+            document.body.appendChild(alertDiv);
+            
+            setTimeout(() => {
+                if (document.body.contains(alertDiv)) {
+                    document.body.removeChild(alertDiv);
+                }
+            }, 3000);
+        }
+        
+        // 選択をリセット
+        function resetSelection() {
+            selectedIntensity = null;
+            document.querySelectorAll('.intensity-button').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            const reportButton = document.getElementById('reportButton');
+            reportButton.textContent = '🚨 緊急報告を送信';
+            reportButton.classList.remove('emergency-button');
+        }
+        
+        // 報告を地図に追加（危険度可視化）
+        function addReportToMap(report) {
+            const size = 8 + (report.intensity * 3);
+            const marker = L.circleMarker([report.latitude, report.longitude], {
+                radius: size,
+                fillColor: report.intensityColor,
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.9,
+                className: 'danger-marker'
+            }).addTo(map);
+            
+            marker.bindPopup(`
+                <strong>🚨 緊急報告</strong><br>
+                危険度: ${report.intensityLabel}<br>
+                時刻: ${report.timeString}<br>
+                座標: ${report.location}
+            `);
+            
+            // 高危険度の報告は脈打つアニメーション
+            if (report.intensity >= 4) {
+                marker.setStyle({
+                    className: 'high-danger-marker pulsing-marker'
+                });
+            }
+            
+            reportMarkers.push(marker);
+        }
+        
+        // 統計を読み込み（危険度監視）
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const stats = await response.json();
+                
+                // 数値に緊急感のあるカウントアップアニメーション
+                animateNumber('totalReports', stats.totalReports);
+                animateNumber('todayReports', stats.todayReports);
+                
+                updateIntensityStats(stats.intensityStats);
+                
+            } catch (error) {
+                console.error('統計読み込みエラー:', error);
+            }
+        }
+        
+        // 数値アニメーション
+        function animateNumber(elementId, targetValue) {
+            const element = document.getElementById(elementId);
+            const currentValue = parseInt(element.textContent) || 0;
+            const increment = Math.ceil((targetValue - currentValue) / 20);
+            
+            if (currentValue < targetValue) {
+                element.textContent = Math.min(currentValue + increment, targetValue);
+                setTimeout(() => animateNumber(elementId, targetValue), 50);
+            }
+        }
+        
+        // 震度別統計を更新（危険度可視化）
+        function updateIntensityStats(intensityStats) {
+            const container = document.getElementById('intensityStatsContainer');
+            container.innerHTML = '';
+            
+            Object.entries(intensityStats).forEach(([level, data]) => {
+                if (data.count > 0) {
+                    const item = document.createElement('div');
+                    item.className = 'intensity-stat-item';
+                    item.style.backgroundColor = intensityLevels[level].color;
+                    item.innerHTML = `
+                        <span class="intensity-stat-label">${data.label}</span>
+                        <span class="intensity-stat-count">${data.count}件</span>
+                    `;
+                    container.appendChild(item);
+                    
+                    // 高危険度は警告アニメーション
+                    if (parseInt(level) >= 4) {
+                        item.style.animation = 'dangerGlow 2s ease-in-out infinite';
+                    }
+                }
+            });
+            
+            if (container.children.length === 0) {
+                container.innerHTML = '<div class="loading">現在報告なし - 監視継続中</div>';
+            }
+        }
+        
+        // 報告リストを更新（緊急ログ形式）
+        function updateReportsList(reports) {
+            const reportsList = document.getElementById('reportsList');
+            reportsList.innerHTML = '';
+            
+            const recentReports = reports.slice(0, 15);
+            
+            if (recentReports.length === 0) {
+                reportsList.innerHTML = '<div class="loading">緊急報告待機中 - システム監視継続</div>';
+                return;
+            }
+            
+            recentReports.forEach((report, index) => {
+                const reportDiv = document.createElement('div');
+                reportDiv.className = 'report-item';
+                reportDiv.style.borderLeftColor = report.intensityColor;
+                reportDiv.style.animationDelay = `${index * 0.1}s`;
+                reportDiv.innerHTML = `
+                    <div class="report-info">
+                        <div class="report-location">📍 座標: ${report.location}</div>
+                        <div class="report-time">⏰ ${report.timeString}</div>
+                        <span class="report-intensity" style="background-color: ${report.intensityColor}">
+                            危険度: ${report.intensityLabel}
+                        </span>
+                    </div>
+                `;
+                reportsList.appendChild(reportDiv);
+            });
+        }
+        
+        // CSS追加アニメーション
+        const additionalStyles = `
+            @keyframes emergencyTransmit {
+                0%, 100% { filter: brightness(1); }
+                50% { filter: brightness(1.2) hue-rotate(10deg); }
+            }
+            
+            @keyframes errorFlash {
+                0%, 100% { background-color: transparent; }
+                50% { background-color: rgba(255,0,0,0.1); }
+            }
+            
+            @keyframes successPop {
+                0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+                50% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+                100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+            }
+            
+            @keyframes alertSlide {
+                0% { transform: translateX(-50%) translateY(-100px); opacity: 0; }
+                20% { transform: translateX(-50%) translateY(0); opacity: 1; }
+                80% { transform: translateX(-50%) translateY(0); opacity: 1; }
+                100% { transform: translateX(-50%) translateY(-100px); opacity: 0; }
+            }
+            
+            @keyframes dangerGlow {
+                0%, 100% { box-shadow: 0 0 5px currentColor; }
+                50% { box-shadow: 0 0 20px currentColor, 0 0 30px currentColor; }
+            }
+            
+            .pulsing-marker {
+                animation: markerPulse 1.5s ease-in-out infinite;
+            }
+            
+            @keyframes markerPulse {
+                0%, 100% { opacity: 1; }
+                50% { opacity: 0.6; }
+            }
+        `;
+        
+        // スタイルを動的に追加
+        const styleSheet = document.createElement('style');
+        styleSheet.textContent = additionalStyles;
+        document.head.appendChild(styleSheet);
+        
+        // 初期化
+        window.onload = function() {
+            initMap();
+            getUserLocation();
+            
+            // 定期的に報告を更新（緊急監視モード）
+            setInterval(loadReports, 10000); // 10秒ごと
+        };
+    </script>
+</body>
+</html>
